@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Meu Dorama Diário</title>
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Dorama Diário"><meta name="theme-color" content="#fbf7fc"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Nunito:wght@400;600;800&display=swap">
+<style>
+:root{--bg:#fbf7fc;--card:#fff;--ink:#352a45;--mut:#776b88;--acc:#7a55b5;--soft:#efe6fa;--peach:#ffe4d6}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--ink);font:400 16px/1.45 Nunito,system-ui,sans-serif;padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
+main{max-width:520px;margin:auto;padding:18px 16px calc(96px + env(safe-area-inset-bottom))}
+h1,h2{font-family:Fraunces,serif;font-weight:600}h1{font-size:28px}h2{font-size:19px;margin:22px 0 10px}
+.mut{color:var(--mut);font-size:14px}
+button,input,select,textarea{font:inherit;font-size:16px;color:inherit}
+button{cursor:pointer;border:0;border-radius:999px;background:var(--soft);padding:10px 16px;font-weight:800;font-size:14px}
+button.on,button.pri{background:var(--acc);color:#fff}
+input,select,textarea{width:100%;background:var(--card);border:1.5px solid #e6dcf0;border-radius:14px;padding:11px 12px}
+label{display:block;margin:12px 0 4px;font-weight:800;font-size:14px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.card{background:var(--card);border-radius:20px;padding:12px;box-shadow:0 4px 16px #5b3a8a14;margin-bottom:10px}
+.item{display:flex;gap:12px;align-items:center}.item>div{flex:1;min-width:0}
+.cover{width:64px;height:88px;border-radius:12px;background:var(--peach) center/cover;display:grid;place-items:center;font:600 28px Fraunces,serif;color:var(--acc);flex:none;border:0;padding:0}
+.bar{height:7px;background:var(--soft);border-radius:9px;margin-top:6px;overflow:hidden}.bar i{display:block;height:100%;background:var(--acc)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.num{font:600 30px Fraunces,serif;color:var(--acc)}
+nav{position:fixed;bottom:0;left:0;right:0;background:#fffffff2;border-top:1px solid #e9e0f2;display:flex;justify-content:center;padding:8px 6px calc(8px + env(safe-area-inset-bottom))}
+nav button{flex:1;max-width:120px;background:none;color:var(--mut);padding:8px 2px}nav button.on{background:var(--soft);color:var(--acc)}
+.stars button{background:none;font-size:30px;padding:2px 4px;color:#d5c8e6}.stars button.on{color:#e89a3c;background:none}
+#msg{min-height:20px;color:var(--acc);font-weight:800;font-size:14px}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<nav id="nav" aria-label="Navegação"></nav>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script>
+const KEY='maratonei-v1',ST=['Quero assistir','Assistindo','Concluído','Pausado'];
+const PAISES=['Coreia do Sul','China','Japão','Tailândia','Taiwan','Outro'];
+const hoje=()=>new Date().toLocaleDateString('sv-SE');
+const ex=(id,t,p,s,v,tot,n,f)=>({id,t,p,s,v,tot,n,f,c:'',img:'',fim:s===2?hoje():'',ex:true});
+let data=[ex('e1','Chuva de Primavera (exemplo)','Coreia do Sul',1,6,16,0,true),ex('e2','Jardim de Jade (exemplo)','China',2,36,36,5,false),ex('e3','Café em Bangkok (exemplo)','Tailândia',0,0,12,0,false)];
+const CLOUD=!!(window.SUPABASE_URL&&window.SUPABASE_KEY);let sb=null,uid=null,synced={},tmr=null,sytxt='';
+if(CLOUD){data=[];if(window.supabase)sb=supabase.createClient(window.SUPABASE_URL,window.SUPABASE_KEY)}
+else{try{const s=JSON.parse(localStorage.getItem(KEY));if(Array.isArray(s))data=s}catch(e){}}
+const KK='maratonei-tmdb';let tkey='';try{tkey=localStorage.getItem(KK)||''}catch(e){}
+let pick=null,res=[];
+let view='inicio',cur=null,filtro=-1,busca='',confirma=false;
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+function save(){if(CLOUD){agendar();return}try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){alertMsg('Não consegui salvar neste navegador.')}}
+function alertMsg(t){const m=$('#msg');if(m)m.textContent=t}
+function go(v,id){pick=null;res=[];view=v;cur=id||null;confirma=false;render();scrollTo(0,0)}
+const cover=d=>`<button class="cover" data-open="${d.id}" aria-label="Abrir ${esc(d.t)}" ${d.img?`style="background-image:url(${d.img})"`:''}>${d.img?'':esc(d.t[0]||'?')}</button>`;
+const item=d=>`<div class="card item">${cover(d)}<div data-open="${d.id}"><b>${d.f?'♥ ':''}${esc(d.t)}</b><div class="mut">${esc(d.p)} · ${ST[d.s]}</div><div class="mut">Ep. ${d.v}${d.tot?' de '+d.tot:''}${d.n?' · '+'★'.repeat(d.n):''}</div>${d.tot?`<div class="bar"><i style="width:${Math.min(100,d.v/d.tot*100)}%"></i></div>`:''}</div>${d.s===1?`<button data-mais="${d.id}" aria-label="Mais um episódio">+1</button>`:''}</div>`;
+const vazio=t=>`<div class="card mut">${t}</div>`;
+function lista(){const r=data.filter(d=>(filtro<0||(filtro===4?d.f:d.s===filtro))&&(d.t+d.p).toLowerCase().includes(busca.toLowerCase()));return r.map(item).join('')||vazio('Nada por aqui ainda. Toque em Adicionar.')}
+const opt=(a,sel,val)=>a.map((x,i)=>`<option value="${val?i:x}" ${(val?i:x)===sel?'selected':''}>${x}</option>`).join('');
+const views={
+inicio(){const a=data.filter(d=>d.s===1),q=data.filter(d=>d.s===0);return `<h1>Meu Dorama Diário 🌸</h1><p class="mut">Sua próxima cena começa aqui.</p>${data.some(d=>d.ex)?'<div class="card" style="margin-top:14px;background:var(--peach)">Os títulos marcados como exemplo são inventados. <button data-act="limpar">Apagar exemplos</button></div>':''}<h2>Continuar assistindo</h2>${a.map(item).join('')||vazio('Nenhum em andamento.')}<h2>Na fila</h2>${q.map(item).join('')||vazio('Sua fila está vazia.')}`},
+lista(){return `<h1>Minha lista</h1><input id="busca" placeholder="Buscar título ou país" value="${esc(busca)}" aria-label="Buscar" style="margin:12px 0"><div class="row" style="margin-bottom:12px">${['Todos',...ST,'♥ Favoritos'].map((s,i)=>`<button class="${filtro===i-1?'on':''}" data-filtro="${i-1}">${s}</button>`).join('')}</div><div id="res">${lista()}</div>`},
+novo(){return `<h1>Adicionar</h1>${tkey?`<label for="q">Buscar dorama (capa automática)</label><div class="row"><input id="q" placeholder="Digite o nome" style="flex:1" enterkeyhint="search"><button class="pri" data-act="buscar">Buscar</button></div><div id="rs"></div>`:'<div class="card" style="margin-top:12px">Para a capa vir sozinha, cole sua chave do TMDB em Números.</div>'}<div id="msg"></div><form id="form"><label for="t">Título</label><input id="t" required><label for="p">País</label><select id="p">${opt(PAISES)}</select><label for="s">Status</label><select id="s">${opt(ST,0,true)}</select><label for="tot">Total de episódios</label><input id="tot" type="number" inputmode="numeric" min="0"><button class="pri" style="margin-top:18px;width:100%">Salvar dorama</button></form>`},
+ver(){const d=data.find(x=>x.id===cur);if(!d)return views.lista();return `<button data-go="lista">‹ Voltar</button><div class="item" style="margin:14px 0">${cover(d)}<div><h1 style="font-size:23px">${esc(d.t)}</h1><p class="mut">${esc(d.p)}</p><button class="${d.f?'on':''}" data-act="fav">♥ Favorito</button></div></div><div class="card"><label for="ds">Status</label><select id="ds">${opt(ST,d.s,true)}</select><label>Episódios vistos</label><div class="row"><button data-act="menos" aria-label="Menos um">−1</button><span class="num">${d.v}</span><span class="mut">de ${d.tot||'?'}</span><button class="pri" data-mais="${d.id}">+1</button></div><label for="dtot">Total de episódios</label><input id="dtot" type="number" inputmode="numeric" min="0" value="${d.tot||''}"><label>Sua nota</label><div class="stars">${[1,2,3,4,5].map(i=>`<button class="${i<=d.n?'on':''}" data-nota="${i}" aria-label="${i} estrelas">★</button>`).join('')}</div><label for="dc">Comentários</label><textarea id="dc" rows="4" placeholder="Cenas favoritas, casal, trilha sonora...">${esc(d.c)}</textarea><label for="foto">Capa (foto do seu celular)</label><input id="foto" type="file" accept="image/*"><div id="msg"></div></div><button data-act="apagar">${confirma?'Toque de novo para apagar':'Apagar dorama'}</button>`},
+login(){return `<div style="text-align:center;padding-top:18vh"><h1>Meu Dorama Diário 🌸</h1><p class="mut" style="margin:10px 0 24px">Entre para guardar sua lista na nuvem.</p><button class="pri" data-act="entrar" style="padding:14px 26px;font-size:16px">Entrar com Google</button><div id="msg" style="margin-top:14px"></div></div>`},
+erro(){return `<div style="text-align:center;padding-top:18vh"><h1>Sem conexão</h1><p class="mut" style="margin:10px 0 24px">Não consegui carregar sua lista. Sua lista na nuvem está segura.</p><button class="pri" data-act="tentar">Tentar de novo</button></div>`},
+numeros(){const fim=data.filter(d=>d.s===2),notas=data.filter(d=>d.n);const grupo=(a,f)=>{const m={};a.forEach(d=>{const k=f(d);if(k)m[k]=(m[k]||0)+1});const max=Math.max(1,...Object.values(m));return Object.entries(m).sort((x,y)=>y[1]-x[1]).map(([k,v])=>`<div style="margin-bottom:8px">${esc(k)} <b>${v}</b><div class="bar"><i style="width:${v/max*100}%"></i></div></div>`).join('')||'<span class="mut">Sem dados ainda.</span>'};return `<h1>Estatísticas</h1><div class="grid" style="margin-top:14px">${[[fim.length,'concluídos'],[data.reduce((s,d)=>s+d.v,0),'episódios vistos'],[data.filter(d=>d.f).length,'favoritos'],[notas.length?(notas.reduce((s,d)=>s+d.n,0)/notas.length).toFixed(1).replace('.',','):'–','nota média']].map(([n,l])=>`<div class="card"><div class="num">${n}</div><span class="mut">${l}</span></div>`).join('')}</div><h2>Por país (todos)</h2><div class="card">${grupo(data,d=>d.p)}</div><h2>Concluídos por ano</h2><div class="card">${grupo(fim,d=>d.fim.slice(0,4))}</div><h2>Capa automática (TMDB)</h2><div class="card"><p class="mut">Cole sua chave do TMDB. Ela fica só neste iPhone.</p><input id="tk" type="password" autocomplete="off" placeholder="${tkey?'Chave salva ✓ (cole outra para trocar)':'Chave de API ou token'}" aria-label="Chave do TMDB" style="margin:8px 0"><div class="row"><button class="pri" data-act="salvarchave">Salvar chave</button>${tkey?'<button data-act="tirarchave">Remover</button>':''}</div><div id="msg2" style="min-height:20px;color:var(--acc);font-weight:800;font-size:14px"></div></div>${CLOUD?`<h2>Conta</h2><div class="card"><p class="mut">Sua lista fica salva na nuvem, ligada à sua conta Google.</p><div id="sy" class="mut" style="margin:6px 0">${esc(sytxt)}</div><button data-act="sair">Sair da conta</button></div>`:''}<h2>Backup</h2><div class="card"><p class="mut">Copie o texto e guarde nas Notas. Para restaurar, cole aqui e toque em Restaurar (substitui a lista atual).</p><textarea id="bk" rows="3" aria-label="Texto do backup" style="margin:8px 0"></textarea><div class="row"><button data-act="copiar">Copiar backup</button><button data-act="restaurar">Restaurar</button></div><div id="msg"></div></div><p class="mut" style="margin-top:22px">Dados e capas de busca: This product uses the TMDB API but is not endorsed or certified by TMDB.</p>`}};
+function render(){$('#app').innerHTML=views[view]();$('#nav').innerHTML=view==='login'||view==='erro'?'':[['inicio','Início'],['lista','Lista'],['novo','＋ Adicionar'],['numeros','Números']].map(([v,l])=>`<button data-go="${v}" class="${view===v?'on':''}">${l}</button>`).join('')}
+function setStatus(d,s){d.s=s;if(s===2){d.fim=d.fim||hoje();if(d.tot)d.v=d.tot}else d.fim=''}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-go],[data-open],[data-mais],[data-filtro],[data-nota],[data-act],[data-pick]');if(!b)return;const k=b.dataset,d=data.find(x=>x.id===cur);
+if(k.act==='entrar')return entrar();if(k.act==='sair')return sair();if(k.act==='tentar')return boot();if(k.act==='buscar')return buscar();if(k.pick)return escolher(+k.pick);if(k.act==='salvarchave')return salvarChave();if(k.act==='tirarchave'){tkey='';try{localStorage.removeItem(KK)}catch(x){}return render()}
+if(k.go)return go(k.go);if(k.open)return go('ver',k.open);
+if(k.filtro){filtro=+k.filtro;return render()}
+if(k.mais){const m=data.find(x=>x.id===k.mais);if(!m.tot||m.v<m.tot){m.v++;if(m.tot&&m.v===m.tot)setStatus(m,2);else if(m.s!==1)setStatus(m,1)}}
+else if(k.nota)d.n=+k.nota;
+else if(k.act==='fav')d.f=!d.f;
+else if(k.act==='menos'){d.v=Math.max(0,d.v-1);if(d.s===2)setStatus(d,1)}
+else if(k.act==='apagar'){if(!confirma){confirma=true;return render()}data=data.filter(x=>x!==d);save();return go('lista')}
+else if(k.act==='limpar')data=data.filter(x=>!x.ex);
+else if(k.act==='copiar'){const t=$('#bk');t.value=JSON.stringify(data);t.select();const falha=()=>alertMsg('Copie o texto selecionado manualmente.');try{navigator.clipboard.writeText(t.value).then(()=>alertMsg('Backup copiado!'),falha)}catch(x){falha()}return}
+else if(k.act==='restaurar'){try{const n=JSON.parse($('#bk').value);if(!Array.isArray(n)||!n.every(x=>x&&typeof x.t==='string'&&ST[x.s]))throw 0;data=n.map((x,i)=>({id:'r'+Date.now()+i,t:x.t,p:String(x.p||'Outro'),s:+x.s,v:+x.v||0,tot:+x.tot||0,n:Math.min(5,+x.n||0),f:!!x.f,c:String(x.c||''),img:/^data:image\/jpeg;base64,[\w+\/=]+$/.test(x.img)?x.img:'',fim:/^\d{4}-\d\d-\d\d$/.test(x.fim)?x.fim:'',ex:!!x.ex}));save();alertMsg('Lista restaurada!')}catch(x){alertMsg('Esse texto não é um backup válido.')}return}
+save();render()});
+document.addEventListener('input',e=>{const t=e.target;if(t.id==='busca'){busca=t.value;$('#res').innerHTML=lista()}if(t.id==='dc'){data.find(x=>x.id===cur).c=t.value;save()}});
+document.addEventListener('change',e=>{const t=e.target,d=data.find(x=>x.id===cur);if(!d)return;
+if(t.id==='ds'){setStatus(d,+t.value);save();render()}
+if(t.id==='dtot'){d.tot=Math.max(0,+t.value||0);save();render()}
+if(t.id==='foto'&&t.files[0]){const url=URL.createObjectURL(t.files[0]),im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=240;c.height=330;const r=Math.max(240/im.width,330/im.height),w=im.width*r,h=im.height*r;c.getContext('2d').drawImage(im,(240-w)/2,(330-h)/2,w,h);d.img=c.toDataURL('image/jpeg',.75);URL.revokeObjectURL(url);save();render()};im.onerror=()=>alertMsg('Não consegui abrir essa imagem.');im.src=url}});
+document.addEventListener('submit',e=>{e.preventDefault();const v=i=>$('#'+i).value;if(!v('t').trim())return;const d={id:'d'+Date.now(),t:v('t').trim(),p:v('p'),s:0,v:0,tot:Math.max(0,+v('tot')||0),n:0,f:false,c:'',img:(pick&&pick.img)||'',fim:''};setStatus(d,+v('s'));data.unshift(d);save();go('ver',d.id)});
+async function api(path,p){const hdr={};const u=new URL('https://api.themoviedb.org/3'+path);Object.entries(p||{}).forEach(([a,b])=>u.searchParams.set(a,b));if(tkey.startsWith('ey'))hdr.Authorization='Bearer '+tkey;else u.searchParams.set('api_key',tkey);const r=await fetch(u,{headers:hdr});if(r.status===401)throw new Error('chave');if(!r.ok)throw new Error('http');return r.json()}
+const PAIS={KR:'Coreia do Sul',CN:'China',JP:'Japão',TH:'Tailândia',TW:'Taiwan'};
+const T=(i,v)=>{const e=$('#'+i);if(e)e.textContent=v};
+function salvarChave(){const v=($('#tk').value||'').trim();if(!v)return T('msg2','Cole a chave primeiro.');tkey=v;try{localStorage.setItem(KK,v)}catch(e){}T('msg2','Chave salva!');setTimeout(render,700)}
+async function buscar(){const q=($('#q').value||'').trim();if(!q)return;T('msg','Buscando...');try{const r=await api('/search/tv',{query:q,language:'pt-BR',include_adult:'false'});res=r.results.slice(0,8);T('msg',res.length?'':'Nada encontrado. Preencha à mão abaixo.');$('#rs').innerHTML=res.map((x,i)=>`<div class="card item"><button class="cover" style="width:48px;height:66px;${x.poster_path?`background-image:url(https://image.tmdb.org/t/p/w92${x.poster_path})`:''}" data-pick="${i}" aria-label="Escolher ${esc(x.name)}"></button><div data-pick="${i}"><b>${esc(x.name)}</b><div class="mut">${esc((x.first_air_date||'').slice(0,4))} · ${esc(PAIS[(x.origin_country||[])[0]]||'Outro')}</div></div></div>`).join('')}catch(e){T('msg',e.message==='chave'?'Chave recusada. Confira em Números.':'Sem conexão com o TMDB. Preencha à mão abaixo.')}}
+function carregarImg(url){return new Promise(ok=>{const im=new Image();im.crossOrigin='anonymous';im.onload=()=>{try{const c=document.createElement('canvas');c.width=240;c.height=330;const r=Math.max(240/im.width,330/im.height),w=im.width*r,h=im.height*r;c.getContext('2d').drawImage(im,(240-w)/2,(330-h)/2,w,h);ok(c.toDataURL('image/jpeg',.75))}catch(e){ok('')}};im.onerror=()=>ok('');im.src=url})}
+async function escolher(i){const x=res[i];if(!x)return;T('msg','Carregando capa...');let tot=0;try{tot=(await api('/tv/'+x.id,{language:'pt-BR'})).number_of_episodes||0}catch(e){}const img=x.poster_path?await carregarImg('https://image.tmdb.org/t/p/w342'+x.poster_path):'';pick={img};$('#t').value=x.name;$('#p').value=PAIS[(x.origin_country||[])[0]]||'Outro';$('#tot').value=tot||'';$('#rs').innerHTML='';T('msg',img?'Capa escolhida ✓ Confira e toque em Salvar.':'Dados preenchidos (sem capa). Toque em Salvar.')}
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='q'){e.preventDefault();buscar()}});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+const setSy=t=>{sytxt=t;const e=$('#sy');if(e)e.textContent=t};
+function agendar(){setSy('Salvando…');clearTimeout(tmr);tmr=setTimeout(empurrar,700)}
+async function empurrar(){if(!sb||!uid)return;const snap=data.map(d=>[d.id,JSON.stringify(d),d]).filter(([i,j])=>synced[i]!==j),ids=new Set(data.map(d=>d.id)),del=Object.keys(synced).filter(i=>!ids.has(i));try{if(snap.length){const {error}=await sb.from('doramas').upsert(snap.map(([i,j,d])=>({id:i,user_id:uid,doc:JSON.parse(j)})),{onConflict:'user_id,id'});if(error)throw error;snap.forEach(([i,j])=>synced[i]=j)}if(del.length){const {error}=await sb.from('doramas').delete().in('id',del);if(error)throw error;del.forEach(i=>delete synced[i])}setSy('Salvo na nuvem ✓')}catch(e){setSy('Não salvou (sem conexão?). Vou tentar de novo na próxima alteração.')}}
+window.addEventListener('online',()=>{if(CLOUD)empurrar()});
+async function entrar(){try{const {error}=await sb.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin+location.pathname}});if(error)throw error}catch(e){T('msg','Não consegui abrir o login do Google.')}}
+async function sair(){await sb.auth.signOut();data=[];uid=null;synced={};go('login')}
+async function boot(){if(!CLOUD)return render();if(!sb){view='erro';return render()}try{const {data:{session}}=await sb.auth.getSession();if(!session){view='login';return render()}uid=session.user.id;const {data:rows,error}=await sb.from('doramas').select('id,doc');if(error)throw error;data=rows.map(r=>r.doc);synced={};data.forEach(d=>synced[d.id]=JSON.stringify(d));view='inicio'}catch(e){view='erro'}render()}
+boot();
+</script>
+</body>
+</html>
